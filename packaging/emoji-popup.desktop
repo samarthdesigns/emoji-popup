@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Emoji Popup
+GenericName=Emoji suggestions
+Comment=Three emoji suggestions for whatever you're typing, one shortcut away
+Exec=emoji-popup --settings
+Icon=emoji-popup
+Categories=Utility;
+Keywords=emoji;ai;shortcut;
+StartupNotify=false
+X-KDE-Wayland-Interfaces=org_kde_kwin_blur

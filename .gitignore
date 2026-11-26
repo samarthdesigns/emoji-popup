@@ -1,0 +1,9 @@
+core/target/
+build/
+linux/build/
+.venv/
+shots/
+.backup/
+proto/
+assets/
+dist/

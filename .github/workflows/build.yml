@@ -1,0 +1,122 @@
+# Builds Windows, macOS and Linux packages on every push; a tag like v1.0.0 also publishes a release.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.10.*"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Rust core
+        working-directory: core
+        run: cargo build --release
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMOJI_CORE_LIB="${{ github.workspace }}/core/target/release/emoji_core.lib"
+          cmake --build build
+      - name: Package
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'VERSION (\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist/windows | Out-Null
+          Copy-Item build/EmojiPopup.exe dist/windows/
+          windeployqt --release --no-translations --qmldir app/qml --qmldir ui --qmldir packaging/deploy/windows dist/windows/EmojiPopup.exe
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "/DSourceDir=$pwd\dist\windows" packaging/windows/emoji-popup.iss
+          Compress-Archive -Path dist/windows/* -DestinationPath "dist/EmojiPopup-$ver-windows-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+  macos:
+    runs-on: macos-14
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - name: Rust core (Apple silicon + Intel)
+        working-directory: core
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          lipo -create -output libemoji_core.a target/aarch64-apple-darwin/release/libemoji_core.a target/x86_64-apple-darwin/release/libemoji_core.a
+      - name: Build
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DEMOJI_CORE_LIB="$PWD/core/libemoji_core.a"
+          cmake --build build
+      - name: Package
+        run: |
+          ver=$(sed -n 's/^project(emoji-popup VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          app="build/Emoji Popup.app"
+          macdeployqt "$app" -qmldir=app/qml -qmldir=ui -qmldir=packaging/deploy/macos
+          codesign --force --deep --sign - "$app"   # ad-hoc: no Apple developer ID
+          mkdir -p dist/dmg && cp -R "$app" dist/dmg/ && ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname "Emoji Popup" -srcfolder dist/dmg -ov -format UDZO "dist/EmojiPopup-$ver-macos.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+
+  linux:
+    runs-on: ubuntu-latest
+    container: fedora:44
+    steps:
+      - name: Tools
+        run: |
+          dnf install -y git cmake ninja-build gcc-c++ rust cargo rpm-build \
+            qt6-qtbase-devel qt6-qtdeclarative-devel kf6-kwindowsystem-devel layer-shell-qt-devel \
+            at-spi2-core-devel dbus-devel
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          cd build && cpack -G RPM
+          mkdir -p ../dist && cp *.rpm ../dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.rpm
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          draft: true
