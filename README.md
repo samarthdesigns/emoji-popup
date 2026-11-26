@@ -4,6 +4,9 @@
 
 <p align="center">Press one key in any text box and get three emojis that fit what you just wrote.</p>
 
+<p align="center"><img src="docs/demo.gif" width="760" alt="Typing a Slack message, pressing the shortcut, and picking an emoji from the popup"></p>
+<p align="center"><a href="docs/demo.mp4">Watch with sound (MP4)</a></p>
+
 ---
 
 Type a message anywhere — chat, email, a doc — press the shortcut, and a small card pops up with three emoji picks. Press 1, 2 or 3 (or click) and the emoji lands at the end of your text. It's also left on your clipboard.
