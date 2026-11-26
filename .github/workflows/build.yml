@@ -29,9 +29,15 @@ jobs:
         working-directory: core
         run: cargo build --release
       - name: Build
+        shell: pwsh
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMOJI_CORE_LIB="${{ github.workspace }}/core/target/release/emoji_core.lib"
-          cmake --build build
+          $ErrorActionPreference = 'Continue'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEMOJI_CORE_LIB="${{ github.workspace }}/core/target/release/emoji_core.lib" *>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -eq 0) { cmake --build build *>&1 | Tee-Object -FilePath build.log -Append }
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern 'error|fatal|undefined' | Select-Object -First 40 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit 1
+          }
       - name: Package
         shell: pwsh
         run: |
@@ -71,8 +77,9 @@ jobs:
           brew list ninja >/dev/null 2>&1 || brew install ninja
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
-            -DEMOJI_CORE_LIB="$PWD/core/libemoji_core.a"
-          cmake --build build
+            -DEMOJI_CORE_LIB="$PWD/core/libemoji_core.a" 2>&1 | tee build.log
+          cmake --build build 2>&1 | tee -a build.log; s=${PIPESTATUS[0]}
+          if [ "$s" != 0 ]; then grep -iE "error|fatal|undefined" build.log | head -40 | sed 's/^/::error::/'; exit "$s"; fi
       - name: Package
         run: |
           ver=$(sed -n 's/^project(emoji-popup VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
