@@ -39,7 +39,7 @@ if(WIN32)
     configure_file(platform/windows/emoji-popup.rc.in ${CMAKE_CURRENT_BINARY_DIR}/emoji-popup.rc @ONLY)
     qt_add_executable(emoji-popup WIN32 ${APP_SRC} platform/windows/windows.cpp ${CMAKE_CURRENT_BINARY_DIR}/emoji-popup.rc)
     target_link_libraries(emoji-popup PRIVATE ${CORE_LIB}
-        user32 ws2_32 userenv ntdll bcrypt advapi32 crypt32 secur32 ncrypt ole32 oleaut32 shell32 dwmapi)
+        user32 ws2_32 userenv ntdll bcrypt advapi32 crypt32 secur32 ncrypt ole32 oleaut32 shell32 dwmapi synchronization)
     set_target_properties(emoji-popup PROPERTIES OUTPUT_NAME "EmojiPopup")
     target_link_libraries(emoji-popup PRIVATE Qt6::Network)
     target_compile_definitions(emoji-popup PRIVATE UNICODE _UNICODE)
