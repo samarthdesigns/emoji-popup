@@ -56,7 +56,7 @@ jobs:
             dist/*.zip
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
